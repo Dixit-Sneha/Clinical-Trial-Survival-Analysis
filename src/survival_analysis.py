@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import pandas as pd
 from lifelines import CoxPHFitter, CoxTimeVaryingFitter, KaplanMeierFitter
-from lifelines.statistics import logrank_test
+from lifelines.statistics import logrank_test, proportional_hazard_test
+from lifelines.utils import restricted_mean_survival_time
 
 DEFAULT_DATASET_URL = (
     "https://samatrix-data.s3.ap-south-1.amazonaws.com/Statistics-Project/veteran.csv"
@@ -38,12 +39,7 @@ def prepare_subject_level_data(df: pd.DataFrame) -> pd.DataFrame:
     if follow_up.empty:
         raise ValueError("Dataset contains no follow-up rows with TIME > 0.")
 
-    subjects = (
-        follow_up.sort_values(["ID", "TIME"])
-        .groupby("ID", as_index=False)
-        .last()
-    )
-    return subjects
+    return follow_up.sort_values(["ID", "TIME"]).groupby("ID", as_index=False).last()
 
 
 def prepare_time_varying_data(df: pd.DataFrame) -> pd.DataFrame:
@@ -56,15 +52,72 @@ def prepare_time_varying_data(df: pd.DataFrame) -> pd.DataFrame:
         columns={"TIME": "stop", "Y": "event"}
     )
     merged = pd.merge(df_start, df_stop, on="ID", how="inner")
-    encoded = pd.get_dummies(
+    return pd.get_dummies(
         merged,
         columns=["trt", "celltype", "priortherapy"],
         drop_first=True,
     )
-    return encoded
 
 
-def run_survival_analysis(df: pd.DataFrame) -> tuple[SurvivalSummary, CoxPHFitter, CoxTimeVaryingFitter]:
+def compute_rmst_by_treatment(
+    subjects: pd.DataFrame,
+    horizon_days: float = 365.0,
+) -> dict[str, float]:
+    """Compute Restricted Mean Survival Time (RMST) up to horizon_days per treatment arm."""
+    if horizon_days <= 0:
+        raise ValueError("horizon_days must be positive.")
+    kmf = KaplanMeierFitter()
+    rmst: dict[str, float] = {}
+    for arm in sorted(subjects["trt"].unique()):
+        sub = subjects[subjects["trt"] == arm]
+        kmf.fit(sub["TIME"], event_observed=sub["Y"], label=str(arm))
+        rmst[str(arm)] = float(restricted_mean_survival_time(kmf, t=horizon_days))
+    return rmst
+
+
+def check_proportional_hazards(
+    cph: CoxPHFitter,
+    df_wide: pd.DataFrame,
+    alpha: float = 0.05,
+) -> dict[str, dict[str, float | bool]]:
+    """Run Schoenfeld residual proportional hazards test for each fitted Cox covariate."""
+    ph = proportional_hazard_test(cph, df_wide, time_transform="rank")
+    results: dict[str, dict[str, float | bool]] = {}
+    for cov, row in ph.summary.iterrows():
+        p_val = float(row["p"])
+        results[str(cov)] = {
+            "test_statistic": float(row["test_statistic"]),
+            "p_value": p_val,
+            "violates_ph": p_val < alpha,
+        }
+    return results
+
+
+def compute_subgroup_medians(subjects: pd.DataFrame) -> list[dict[str, object]]:
+    """Compute Kaplan-Meier median survival across treatment, cell type, and Karnofsky strata."""
+    kmf = KaplanMeierFitter()
+    rows: list[dict[str, object]] = []
+    work = subjects.copy()
+    work["karno_group"] = work["karno"].apply(lambda k: "karno>=60" if k >= 60 else "karno<60")
+
+    for col in ("trt", "celltype", "karno_group"):
+        for val in sorted(work[col].unique()):
+            sub = work[work[col] == val]
+            kmf.fit(sub["TIME"], event_observed=sub["Y"], label=str(val))
+            rows.append(
+                {
+                    "stratum": f"{col}={val}",
+                    "n": len(sub),
+                    "events": int(sub["Y"].sum()),
+                    "median_survival_days": float(kmf.median_survival_time_),
+                }
+            )
+    return rows
+
+
+def run_survival_analysis(
+    df: pd.DataFrame,
+) -> tuple[SurvivalSummary, CoxPHFitter, CoxTimeVaryingFitter]:
     """Run Kaplan-Meier, Log-Rank, CoxPH, and Time-Varying Cox on full subject data."""
     subjects = prepare_subject_level_data(df)
     kmf = KaplanMeierFitter()
@@ -108,3 +161,25 @@ def run_survival_analysis(df: pd.DataFrame) -> tuple[SurvivalSummary, CoxPHFitte
         cox_concordance=float(cph.concordance_index_),
     )
     return summary, cph, ctv
+
+
+def generate_full_report(df: pd.DataFrame, horizon_days: float = 365.0) -> tuple[dict[str, object], pd.DataFrame]:
+    """Produce a JSON-serializable survival report plus Cox summary DataFrame."""
+    subjects = prepare_subject_level_data(df)
+    summary, cph, _ = run_survival_analysis(df)
+    df_wide = pd.get_dummies(
+        subjects.drop(columns=["ID"]),
+        columns=["trt", "celltype", "priortherapy"],
+        drop_first=True,
+    )
+    rmst = compute_rmst_by_treatment(subjects, horizon_days=horizon_days)
+    ph_checks = check_proportional_hazards(cph, df_wide)
+    subgroups = compute_subgroup_medians(subjects)
+
+    report: dict[str, object] = {
+        "summary": asdict(summary),
+        "rmst_days": {"horizon_days": horizon_days, "by_treatment": rmst},
+        "proportional_hazards_test": ph_checks,
+        "subgroups": subgroups,
+    }
+    return report, cph.summary.copy()

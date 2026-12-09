@@ -1,3 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clinical-survival-analysis"
+version = "1.0.0"
+description = "Clinical trial survival analysis with Kaplan-Meier, Log-Rank, Restricted Mean Survival Time (RMST), Cox PH, Schoenfeld PH diagnostics, and Time-Varying Cox modeling."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "pandas>=2.2,<3.0",
+    "numpy>=1.26,<3.0",
+    "matplotlib>=3.8,<4.0",
+    "lifelines>=0.29,<1.0",
+]
+
+[project.scripts]
+clinical-survival = "src.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

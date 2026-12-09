@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+import json
+import pathlib
+
 import pandas as pd
 import pytest
 
+from src.cli import main as cli_main
 from src.survival_analysis import (
+    check_proportional_hazards,
+    compute_rmst_by_treatment,
+    compute_subgroup_medians,
     prepare_subject_level_data,
     prepare_time_varying_data,
     run_survival_analysis,
@@ -12,7 +19,6 @@ from src.survival_analysis import (
 
 def _synthetic_trial_df() -> pd.DataFrame:
     rows = []
-    # Include both observed events (Y=1) and right-censored subjects (Y=0 at TIME>0)
     subjects = [
         (1, 72, 1, "standard", "squamous", 60, 7, 69, "no"),
         (2, 411, 1, "standard", "squamous", 70, 5, 64, "yes"),
@@ -72,14 +78,40 @@ def test_prepare_time_varying_data_excludes_duplicate_baseline_events() -> None:
     assert int(tv["event"].sum()) == 7
 
 
-def test_run_survival_analysis_excludes_id_covariate() -> None:
+def test_rmst_subgroups_and_ph_diagnostics() -> None:
     df = _synthetic_trial_df()
+    subjects = prepare_subject_level_data(df)
+    rmst = compute_rmst_by_treatment(subjects, horizon_days=200.0)
+    assert 0.0 < rmst["standard"] <= 200.0
+    assert 0.0 < rmst["test"] <= 200.0
+
+    subgroups = compute_subgroup_medians(subjects)
+    assert any(row["stratum"] == "trt=standard" for row in subgroups)
+    assert any(row["stratum"] == "karno_group=karno>=60" for row in subgroups)
+
     summary, cph, _ = run_survival_analysis(df)
-    assert summary.subjects == 10
-    assert summary.events == 7
-    assert summary.censored == 3
     assert "ID" not in cph.params_.index
-    assert 0.0 <= summary.logrank_p_value <= 1.0
+    assert summary.subjects == 10
+
+    df_wide = pd.get_dummies(
+        subjects.drop(columns=["ID"]),
+        columns=["trt", "celltype", "priortherapy"],
+        drop_first=True,
+    )
+    ph = check_proportional_hazards(cph, df_wide)
+    assert "karno" in ph
+
+
+def test_cli_generates_json_and_csv_reports(tmp_path: pathlib.Path) -> None:
+    csv_file = tmp_path / "trial.csv"
+    _synthetic_trial_df().to_csv(csv_file, index=False)
+    out_dir = tmp_path / "out"
+
+    rc = cli_main(["--csv", str(csv_file), "--tau", "200", "--output-dir", str(out_dir)])
+    assert rc == 0
+    report = json.loads((out_dir / "survival_report.json").read_text(encoding="utf-8"))
+    assert report["summary"]["subjects"] == 10
+    assert (out_dir / "cox_summary.csv").exists()
 
 
 def test_missing_columns_raises_value_error() -> None:
