@@ -1,95 +1,54 @@
 # Clinical Trial Survival Analysis
 
-A Python-based clinical trial survival analysis project that investigates patient survival outcomes and treatment effects using statistical survival modeling techniques. The project analyzes clinical trial data and applies Kaplan–Meier estimation, Log-Rank testing, and Cox regression models to understand survival patterns and the influence of patient and treatment characteristics.
+A Python survival analysis project analyzing the VA Lung Cancer clinical trial dataset (`veteran.csv`, 137 patients across 274 start-stop rows) using Kaplan-Meier estimation, Log-Rank hypothesis testing, Cox Proportional Hazards regression, and Time-Varying Cox modeling.
 
 ## Project Overview
 
-This project uses the **Veteran lung cancer clinical trial dataset**, containing 274 observations and variables such as treatment group, cell type, Karnofsky performance score, diagnosis time, age, and prior therapy status.
+The analysis evaluates treatment outcomes between `standard` and `test` therapies while properly retaining right-censored patients (`128` observed events and `9` right-censored subjects) and modeling clinical covariates (`karno`, `diagtime`, `age`, `trt`, `celltype`, `priortherapy`).
 
-The analysis focuses on comparing survival outcomes between **standard and test treatment groups** and evaluating how clinical characteristics affect survival time.
+## Key Findings (Full 137-Subject Cohort)
 
-## Key Analysis
+- **Kaplan-Meier Median Survival:**
+  - `standard` treatment: **103.0 days**
+  - `test` treatment: **52.0 days**
+- **Log-Rank Test:** `test_statistic = 0.0082`, `p = 0.92773` (no statistically significant difference between overall treatment survival curves at `alpha = 0.05`).
+- **Cox Proportional Hazards (`CoxPHFitter`, `n = 137`, `events = 128`, patient `ID` excluded):**
+  - **Concordance:** `0.74` (`0.7360`)
+  - Strongest covariates: Karnofsky score (`karno`, `p < 0.0001`), squamous cell type (`p < 0.0001`), and large cell type (`p = 0.0087`).
+- **Time-Varying Cox (`CoxTimeVaryingFitter`):** Fitted across `137` subjects, `137` start-stop intervals, and `128` events.
 
-* **Kaplan–Meier Survival Analysis**
+## Tech Stack
 
-  * Estimated overall survival probability over time.
-  * Compared survival curves between standard and test treatment groups.
-  * Calculated median survival for each treatment group.
-
-* **Log-Rank Test**
-
-  * Statistically compared survival distributions between the treatment groups.
-  * Obtained a test statistic of **0.0116** with a p-value of **0.91423**.
-
-* **Cox Proportional Hazards Model**
-
-  * Evaluated the relationship between survival time and clinical covariates.
-  * Included treatment, age, Karnofsky score, diagnosis time, cell type, and prior therapy.
-  * Model concordance was **0.74**.
-
-* **Time-Varying Cox Model**
-
-  * Transformed the data into start–stop survival intervals.
-  * Applied `CoxTimeVaryingFitter` to model survival with time-dependent observations.
-  * The fitted model contained 128 subjects, 128 periods, and 128 observed events.
-
-## Technologies Used
-
-* **Python**
-* **Pandas** – Data loading and manipulation
-* **NumPy** – Numerical operations and data validation
-* **Matplotlib** – Survival curve and coefficient visualization
-* **Lifelines** – Kaplan–Meier estimation, Log-Rank testing, and Cox regression
-
-## Workflow
-
-```text
-Clinical Trial Dataset
-        ↓
-Data Loading & Inspection
-        ↓
-Survival/Event Data Preparation
-        ↓
-Kaplan–Meier Analysis
-        ↓
-Treatment Group Comparison
-        ↓
-Log-Rank Test
-        ↓
-Cox Proportional Hazards Model
-        ↓
-Time-Varying Cox Model
-        ↓
-Statistical Interpretation & Visualization
-```
-
-## Key Findings
-
-The Kaplan–Meier analysis produced median survival estimates of **95 days for the standard treatment group** and **52 days for the test treatment group**. However, the Log-Rank test produced a p-value of **0.91423**, indicating that the observed difference between the treatment survival distributions was not statistically significant in this analysis.
-
-The Cox model showed a concordance index of **0.74**, with Karnofsky performance score and large-cell cancer type emerging as notable covariates in the fitted model.
+- **Python 3.12+**
+- **Pandas & NumPy** for subject-level and start-stop interval preparation
+- **Lifelines** for Kaplan-Meier, Log-Rank, `CoxPHFitter`, and `CoxTimeVaryingFitter`
+- **Matplotlib** for survival curves and hazard coefficient plots
+- **Pytest & Ruff** for automated verification
 
 ## Project Structure
 
 ```text
-Clinical-Trial-Survival-Analysis/
-│
-├── Sneha_Dixit_Clinical_Trial.ipynb
+Clinical-Trial-Survival-Analysis-for-Treatment-Efficiancy/
+├── .github/workflows/ci.yml              # Ruff lint and pytest CI
+├── src/survival_analysis.py              # Subject collapsing, interval prep, and survival models
+├── tests/test_survival.py                # Unit tests verifying censoring retention and Cox features
+├── Sneha_Dixit_Clinical_Trial.ipynb      # Interactive survival analysis notebook
+├── requirements.txt
 └── README.md
 ```
 
-## How to Run
-
-1. Clone the repository.
-2. Open `Sneha_Dixit_Clinical_Trial.ipynb` in Jupyter Notebook or Google Colab.
-3. Install the required dependency:
+## Setup & Verification
 
 ```bash
-pip install lifelines pandas numpy matplotlib
+python -m venv .venv
+# Activate virtual environment, then:
+pip install -r requirements.txt pytest ruff
+ruff check src/ tests/
+pytest tests/ -v
 ```
 
-4. Run the notebook cells sequentially.
+To run the notebook:
 
-## Purpose
-
-This project demonstrates the practical application of **survival analysis and statistical modeling in clinical trial data**, with an emphasis on treatment comparison, survival estimation, and identifying clinical factors associated with patient survival.
+```bash
+jupyter notebook Sneha_Dixit_Clinical_Trial.ipynb
+```
