@@ -142,11 +142,11 @@ def run_survival_analysis(
         columns=["trt", "celltype", "priortherapy"],
         drop_first=True,
     )
-    cph = CoxPHFitter()
+    cph = CoxPHFitter(penalizer=0.05)
     cph.fit(df_wide, duration_col="TIME", event_col="Y")
 
     df_tv = prepare_time_varying_data(df)
-    ctv = CoxTimeVaryingFitter()
+    ctv = CoxTimeVaryingFitter(penalizer=0.05)
     ctv.fit(df_tv, id_col="ID", start_col="start", stop_col="stop", event_col="event")
 
     events = int(subjects["Y"].sum())

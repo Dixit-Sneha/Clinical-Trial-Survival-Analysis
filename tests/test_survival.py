@@ -106,12 +106,26 @@ def test_cli_generates_json_and_csv_reports(tmp_path: pathlib.Path) -> None:
     csv_file = tmp_path / "trial.csv"
     _synthetic_trial_df().to_csv(csv_file, index=False)
     out_dir = tmp_path / "out"
+    vis_dir = tmp_path / "visuals"
 
-    rc = cli_main(["--csv", str(csv_file), "--tau", "200", "--output-dir", str(out_dir)])
+    rc = cli_main(
+        [
+            "--csv",
+            str(csv_file),
+            "--tau",
+            "200",
+            "--output-dir",
+            str(out_dir),
+            "--visuals-dir",
+            str(vis_dir),
+        ]
+    )
     assert rc == 0
     report = json.loads((out_dir / "survival_report.json").read_text(encoding="utf-8"))
     assert report["summary"]["subjects"] == 10
     assert (out_dir / "cox_summary.csv").exists()
+    assert (vis_dir / "kaplan_meier_by_treatment.png").exists()
+    assert (vis_dir / "cox_coefficients.png").exists()
 
 
 def test_missing_columns_raises_value_error() -> None:
