@@ -28,7 +28,6 @@ Clinical-Trial-Survival-Analysis/
 ├── Sneha_Dixit_Clinical_Trial.ipynb      # Interactive survival notebook
 ├── pyproject.toml                        # Installable package & tool config
 ├── requirements.txt
-└── LICENSE
 ```
 
 ## Installation & Usage
@@ -45,7 +44,3 @@ python -m src.cli --tau 365 --output-dir outputs
 ruff check src/ tests/
 python -m pytest tests/ -v
 ```
-
-## License
-
-MIT License - see [LICENSE](LICENSE).

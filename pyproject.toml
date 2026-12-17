@@ -8,7 +8,6 @@ version = "1.0.0"
 description = "Clinical trial survival analysis with Kaplan-Meier, Log-Rank, Restricted Mean Survival Time (RMST), Cox PH, Schoenfeld PH diagnostics, and Time-Varying Cox modeling."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
 dependencies = [
     "pandas>=2.2,<3.0",
     "numpy>=1.26,<3.0",
